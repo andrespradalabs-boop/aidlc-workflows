@@ -30,8 +30,15 @@ import {
 // Request Changes records as the person's own). Only the hooks and the engine
 // write them; the rest of `.aidlc-engine/` stays writable. Case-insensitive, like
 // AUDIT_TRAIL_PATH, because Windows resolves any casing to the same record.
-const RUNTIME_RECORD_PATH = /(?:^|[\\/])\.(?:aidlc-sessions|aidlc-plan-approval|aidlc-engine[\\/]+gate-words)(?:[\\/]|$)/i;
-const RUNTIME_RECORD_MENTION = /(?:^|[\\/'"`\s])\.(?:aidlc-sessions|aidlc-plan-approval|aidlc-engine[\\/]+gate-words)(?=[\\/'"`\s]|$)/i;
+const RUNTIME_RECORD_PATH = /(?:^|[\\/])\.(?:aidlc-sessions|aidlc-plan-approval|aidlc-engine[\\/]+(?:gate-words|loop))(?:[\\/]|$)/i;
+const RUNTIME_RECORD_MENTION = /(?:^|[\\/'"`\s])\.(?:aidlc-sessions|aidlc-plan-approval|aidlc-engine[\\/]+(?:gate-words|loop))(?=[\\/'"`\s]|$)/i;
+// Loop Mode (core/tools/aidlc-loop/): the per-intent folder (arm record, ledger) is
+// covered by RUNTIME_RECORD_PATH above; these are its project config, its morning
+// reports, and the person's push answers, which live outside the project under
+// `%LOCALAPPDATA%\aidlc-loop\<projectHash>\responses`. Only the person and the
+// external runner write them.
+const LOOP_FILE_PATH =
+  /(?:^|[\\/])(?:aidlc[\\/](?:loop\.config\.json|loop-runs)|aidlc-loop[\\/][^\\/]+[\\/]responses)(?:[\\/]|$)/i;
 // The audit trail: per-intent shards under `aidlc/spaces/<space>/intents/<record>/audit/`,
 // a claimed team Unit's local record under `<record>/.aidlc-engine/audit/`, and the
 // bare space shard directory `aidlc/spaces/<space>/intents/audit/` (see
@@ -64,6 +71,10 @@ const HARNESS_CONTROL_NAME = `(?:${[
   "AIDLC_ALLOW_DIRECT_AUDIT_EVENTS",
   "AIDLC_INTERNAL_HUMAN_TURN_TOKEN",
   "AIDLC_SKIP_REVIEWER_GATE_GUARD",
+  // Loop Mode's delegated approver (HARNESS_CONTROL_NAME in tools/aidlc-loop/paths.ts).
+  // Spelled here, not imported: hook copies carry only the tools folder's known
+  // top-level siblings, so an import from the aidlc-loop subfolder fails to resolve there.
+  "AIDLC_DELEGATE_APPROVER",
   ...RECORDABLE_PROJECT_BYPASSES,
 ].join("|")})`;
 const HARNESS_CONTROL_ASSIGNMENTS = [
@@ -953,7 +964,8 @@ export const AUDIT_TRAIL_REFUSAL =
 
 function protectedRuntimePath(path: unknown, cwd: string): boolean {
   return typeof path === "string" && path.length > 0 && (
-    RUNTIME_RECORD_PATH.test(path) || RUNTIME_RECORD_PATH.test(resolve(cwd, path))
+    RUNTIME_RECORD_PATH.test(path) || RUNTIME_RECORD_PATH.test(resolve(cwd, path)) ||
+    LOOP_FILE_PATH.test(path) || LOOP_FILE_PATH.test(resolve(cwd, path))
   );
 }
 
@@ -1265,6 +1277,8 @@ function installedRelativeProtected(path: string, root: string, harnessName = ba
   if (/^tools\/aidlc(?:-[a-z0-9-]+)?(?:\.ts|\.exe)?$/.test(rel) || rel === "tools/aidlc-bunfig.toml") return true;
   if (/^bin\/aidlc(?:\.exe)?$/.test(rel) || rel === "bin") return true;
   if (rel === "hooks.json") return true;
+  // Loop Mode's tools live in a subfolder the first-level pattern above does not reach.
+  if (rel === "tools/aidlc-loop" || rel.startsWith("tools/aidlc-loop/")) return true;
   if (harnessName === ".claude" && rel === "settings.json") return true;
   // Kiro's AIDLC agents carry their own tool grants: JSON in the agent-v1 layout,
   // Markdown frontmatter in the KAS layout.

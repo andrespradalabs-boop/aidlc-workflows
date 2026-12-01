@@ -3,6 +3,8 @@
   "entry": [
     "core/tools/*.ts",
     "core/hooks/*.ts",
+    "core/tools/aidlc-loop/cli.ts",
+    "core/tools/aidlc-loop/deny-hook.ts",
     "harness/*/manifest.ts",
     "harness/*/emit.ts",
     "scripts/package.ts",
@@ -19,6 +21,9 @@
   "ignore": [
     "tests/fixtures/v05-mr9-sensor-fire/{failing-linter,failing-type-check,passing-typescript,slow-command}/sample.ts"
   ],
+  "ignoreIssues": {
+    "core/tools/aidlc-loop/**": ["exports", "types"]
+  },
   "ignoreUnresolved": [
     "./aidlc-lib.ts"
   ]

@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { appendAuditEntries, appendAuditEntryUnlocked } from "./aidlc-audit.ts";
 import { git } from "./aidlc-git.ts";
 import { personGitNameField } from "./aidlc-git-name.ts";
+import { delegatedGate } from "./aidlc-loop/gate.ts";
 import {
   autonomyGranted, checkpointRecordForms, loadConstructionEvidence, type ApprovalFindingDispositions,
   type ConstructionEvidence, type RejectedFindingDispositions,
@@ -372,6 +373,7 @@ function snapshot(pd: string, batch: number, requested: string[], stateContent?:
     workflow: workflow ? hash(workflow.block) : null, evidence: unitsEvidence,
   });
   const fingerprint = fingerprintFor(record);
+  const delegated = delegatedGate(pd, state, { batch, units, fingerprint });
   // The same evidence as recorded before (backslashes on Windows, raw line
   // endings in documents) still counts.
   const rawForm = (value: unknown): unknown => typeof value === "string" ? rawFingerprintForm(value) ?? value : value;
@@ -414,11 +416,11 @@ function snapshot(pd: string, batch: number, requested: string[], stateContent?:
   const changedOnly = !ready && errors.every((error) => driftErrors.has(error));
   const approved = ready && (keptUnderEarlierCommand || gateApproved(verificationCommand?.sha256));
   const result: SwarmCheckpoint = {
-    batch, units, fingerprint, ready, approved, human_required: humanRequired, errors, changed_after_check: changedOnly,
+    batch, units, fingerprint, ready, approved, human_required: humanRequired || !delegated.allows, errors, changed_after_check: changedOnly,
     checked_with_earlier_command: checkedWithEarlierCommand,
     send_back_only: !ready && errors.every((error) => sendBackErrors.has(error)),
   };
-  return { result, root, intent, rows, floor, floors, enabled, verificationCommand, commandSha256s, accepted };
+  return { result, root, intent, rows, floor, floors, enabled, verificationCommand, commandSha256s, accepted, delegated };
 }
 
 export function resolveSwarmCheckpoint(
@@ -519,7 +521,7 @@ export function approveSwarmCheckpoint(
     appendAuditEntryUnlocked("GATE_APPROVED", {
       ...fields(after),
       ...(humanRequired ? { Session: session } : {}),
-      ...(humanRequired ? { "User Input": "Approve" } : { Autonomous: "true" }),
+      ...(humanRequired ? { "User Input": "Approve" } : { Autonomous: "true", ...after.delegated.fields }),
       ...theirs,
       ...findingDispositions?.([STAGE], after.result.units, humanRequired ? "person" : "nobody"),
       ...(humanRequired ? personGitNameField(pd) : {}),
